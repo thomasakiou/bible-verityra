@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -87,7 +88,9 @@ class ApiService {
       };
 
   Future<Map<String, dynamic>> _get(String path) async {
-    final resp = await http.get(Uri.parse('$baseUrl$path'), headers: _headers);
+    final resp = await http
+        .get(Uri.parse('$baseUrl$path'), headers: _headers)
+        .timeout(const Duration(seconds: 6));
     if (resp.statusCode >= 400) {
       throw Exception(_extractError(resp));
     }
@@ -176,14 +179,30 @@ class ApiService {
     await prefs.setStringList('downloaded_versions', downloaded.toList());
   }
 
-  Future<Map<String, dynamic>> _getCachedOrFetch(String cacheKey, Future<Map<String, dynamic>> Function() fetcher) async {
+  Future<Map<String, dynamic>> _getCachedOrFetch(
+    String cacheKey,
+    Future<Map<String, dynamic>> Function() fetcher, {
+    bool cacheFirst = true,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString(cacheKey);
+
+    if (cacheFirst && cached != null) {
+      // Return cached data immediately for instant UI load, then refresh in background if online
+      unawaited(() async {
+        try {
+          final fresh = await fetcher();
+          await prefs.setString(cacheKey, jsonEncode(fresh));
+        } catch (_) {}
+      }());
+      return jsonDecode(cached) as Map<String, dynamic>;
+    }
+
     try {
       final data = await fetcher();
       await prefs.setString(cacheKey, jsonEncode(data));
       return data;
     } catch (e) {
-      final cached = prefs.getString(cacheKey);
       if (cached != null) {
         return jsonDecode(cached) as Map<String, dynamic>;
       }
@@ -215,16 +234,22 @@ class ApiService {
   Future<Map<String, dynamic>> searchVerses(String query, String versionCode) =>
       _get('/api/v1/bible/search?q=${Uri.encodeQueryComponent(query)}&version_code=$versionCode');
 
-  Future<Map<String, dynamic>> getDailyVerse(String versionCode) =>
-      _getCachedOrFetch('cache_daily_$versionCode', () => _get('/api/v1/bible/daily-verse?version_code=$versionCode'));
+  Future<Map<String, dynamic>> getDailyVerse(String versionCode) {
+    final today = DateTime.now();
+    final dayKey = '${today.year}-${today.month}-${today.day}_$versionCode';
+    return _getCachedOrFetch('cache_daily_$dayKey', () => _get('/api/v1/bible/daily-verse?version_code=$versionCode'));
+  }
 
   Future<Map<String, dynamic>> getPrayerMoment({
     required String slot,
     required DateTime localNow,
     required String versionCode,
   }) =>
-      _get(
-        '/api/v1/bible/prayer-moment?slot=$slot&month=${localNow.month}&day=${localNow.day}&weekday=${localNow.weekday}&version_code=$versionCode',
+      _getCachedOrFetch(
+        'cache_prayer_${localNow.month}_${localNow.day}_${slot}_$versionCode',
+        () => _get(
+          '/api/v1/bible/prayer-moment?slot=$slot&month=${localNow.month}&day=${localNow.day}&weekday=${localNow.weekday}&version_code=$versionCode',
+        ),
       );
 
   // AI endpoints
@@ -326,13 +351,14 @@ class ApiService {
         'hard_correct': hardCorrect,
       });
 
-  Future<Map<String, dynamic>> getProgression() => _get('/api/v1/profile/progression');
+  Future<Map<String, dynamic>> getProgression() =>
+      _getCachedOrFetch('cache_progression', () => _get('/api/v1/profile/progression'), cacheFirst: false);
 
   Future<Map<String, dynamic>> updateChurch(String churchName) =>
       _post('/api/v1/auth/church', {'church_name': churchName});
 
   Future<Map<String, dynamic>> getLeaderboard(String scope) =>
-      _get('/api/v1/leaderboard?scope=$scope');
+      _getCachedOrFetch('cache_leaderboard_$scope', () => _get('/api/v1/leaderboard?scope=$scope'), cacheFirst: false);
 
   Future<Map<String, dynamic>> createMultiplayerMatch(String category) =>
       _post('/api/v1/multiplayer/create', {'category': category});
@@ -393,13 +419,13 @@ class ApiService {
   Future<Map<String, dynamic>> buildSermonOutline(String topic, String versionCode) =>
       _post('/api/v1/ai/sermon-builder', {'topic': topic, 'version_code': versionCode});
 
-  // Bible Geography Explorer
+  // Bible Geography Explorer (offline-cached)
   Future<List<dynamic>> getGeography() async =>
-      (await _get('/api/v1/academy/geography'))['locations'] as List<dynamic>;
+      (await _getCachedOrFetch('cache_geography', () => _get('/api/v1/academy/geography')))['locations'] as List<dynamic>;
 
-  // Family Bible Mode
+  // Family Bible Mode (offline-cached)
   Future<List<dynamic>> getFamilyLessons() async =>
-      (await _get('/api/v1/academy/family-lessons'))['lessons'] as List<dynamic>;
+      (await _getCachedOrFetch('cache_family_lessons', () => _get('/api/v1/academy/family-lessons')))['lessons'] as List<dynamic>;
 
   Future<void> createFamilyLesson({
     required String title,
