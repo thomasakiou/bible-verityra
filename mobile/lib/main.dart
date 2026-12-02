@@ -12,8 +12,9 @@ import 'theme/app_theme.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final api = ApiService();
-  await api.init();
-  await PrayerNotificationService.instance.init();
+  try {
+    await api.init();
+  } catch (_) {}
   runApp(VerityraBibleApp(api: api));
 }
 
@@ -76,11 +77,14 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     PrayerNotificationService.instance.onPrayerNotificationTap = _openPrayerMoment;
-    final pending = PrayerNotificationService.instance.pendingSlot;
-    if (pending != null) {
-      PrayerNotificationService.instance.pendingSlot = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openPrayerMoment(pending));
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await PrayerNotificationService.instance.init();
+      final pending = PrayerNotificationService.instance.pendingSlot;
+      if (pending != null) {
+        PrayerNotificationService.instance.pendingSlot = null;
+        _openPrayerMoment(pending);
+      }
+    });
   }
 
   void _openPrayerMoment(String slot) {
@@ -151,11 +155,20 @@ class _MainShellState extends State<MainShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text('VERITYRA BIBLE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, letterSpacing: 1)),
-            Text('Read. Discover. Understand. Grow.', style: TextStyle(fontSize: 11, color: VerityraTheme.gold)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset('assets/images/verityra_logo.png', width: 32, height: 32),
+            ),
+            const SizedBox(width: 10),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('VERITYRA BIBLE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, letterSpacing: 1)),
+                Text('Read. Discover. Understand. Grow.', style: TextStyle(fontSize: 11, color: VerityraTheme.gold)),
+              ],
+            ),
           ],
         ),
         actions: [

@@ -18,35 +18,39 @@ class PrayerNotificationService {
 
   Future<void> init() async {
     if (_initialized || kIsWeb) return;
-    tz.initializeTimeZones();
+    try {
+      tz.initializeTimeZones();
 
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const darwinInit = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
-    );
-    const initSettings = InitializationSettings(android: androidInit, iOS: darwinInit);
+      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const darwinInit = DarwinInitializationSettings(
+        requestAlertPermission: true,
+        requestBadgePermission: true,
+        requestSoundPermission: true,
+      );
+      const initSettings = InitializationSettings(android: androidInit, iOS: darwinInit);
 
-    await _plugin.initialize(
-      settings: initSettings,
-      onDidReceiveNotificationResponse: (NotificationResponse details) {
-        final slot = _slotFromResponse(details);
-        stopRingingAndReschedule(details.id);
-        onPrayerNotificationTap?.call(slot);
-      },
-    );
+      await _plugin.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: (NotificationResponse details) {
+          final slot = _slotFromResponse(details);
+          stopRingingAndReschedule(details.id);
+          onPrayerNotificationTap?.call(slot);
+        },
+      );
 
-    final launchDetails = await _plugin.getNotificationAppLaunchDetails();
-    if (launchDetails != null && launchDetails.didNotificationLaunchApp && launchDetails.notificationResponse != null) {
-      final resp = launchDetails.notificationResponse!;
-      pendingSlot = _slotFromResponse(resp);
-      await stopRingingAndReschedule(resp.id);
+      final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+      if (launchDetails != null && launchDetails.didNotificationLaunchApp && launchDetails.notificationResponse != null) {
+        final resp = launchDetails.notificationResponse!;
+        pendingSlot = _slotFromResponse(resp);
+        await stopRingingAndReschedule(resp.id);
+      }
+
+      _initialized = true;
+      await requestPermissions();
+      await scheduleThreeDailyPrayers();
+    } catch (_) {
+      // Never block app startup if notification setup fails on a device
     }
-
-    _initialized = true;
-    await requestPermissions();
-    await scheduleThreeDailyPrayers();
   }
 
   String _slotFromResponse(NotificationResponse details) {
@@ -82,9 +86,10 @@ class PrayerNotificationService {
   }
 
   Future<void> requestPermissions() async {
-    final androidImpl = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    await androidImpl?.requestNotificationsPermission();
-    await androidImpl?.requestExactAlarmsPermission();
+    try {
+      final androidImpl = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      await androidImpl?.requestNotificationsPermission();
+    } catch (_) {}
   }
 
   NotificationDetails _bellDetails() {
