@@ -446,9 +446,9 @@ class ApiService {
         'quiz_answer': quizAnswer,
       });
 
-  // Christian Community & Fellowship
+  // Christian Community & Fellowship (offline fallback)
   Future<List<dynamic>> getCommunityGroups() async =>
-      (await _get('/api/v1/community/groups'))['groups'] as List<dynamic>;
+      (await _getCachedOrFetch('cache_comm_groups', () => _get('/api/v1/community/groups'), cacheFirst: false))['groups'] as List<dynamic>;
 
   Future<void> createCommunityGroup(String name, String groupType, String description) =>
       _post('/api/v1/community/groups', {'name': name, 'group_type': groupType, 'description': description});
@@ -458,7 +458,8 @@ class ApiService {
 
   Future<List<dynamic>> getCommunityPosts({String? postType}) async {
     final param = postType != null && postType != 'all' ? '?post_type=$postType' : '';
-    return (await _get('/api/v1/community/posts$param'))['posts'] as List<dynamic>;
+    final key = 'cache_comm_posts_${postType ?? 'all'}';
+    return (await _getCachedOrFetch(key, () => _get('/api/v1/community/posts$param'), cacheFirst: false))['posts'] as List<dynamic>;
   }
 
   Future<void> createCommunityPost({
@@ -486,7 +487,7 @@ class ApiService {
       _post('/api/v1/community/posts/$postId/report', {'reason': reason});
 
   Future<List<dynamic>> getStudySessions() async =>
-      (await _get('/api/v1/community/sessions'))['sessions'] as List<dynamic>;
+      (await _getCachedOrFetch('cache_comm_sessions', () => _get('/api/v1/community/sessions'), cacheFirst: false))['sessions'] as List<dynamic>;
 
   Future<void> createStudySession({
     required String title,
