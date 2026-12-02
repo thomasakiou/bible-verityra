@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ApiService {
   static const String _defaultBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8001',
+    defaultValue: 'https://vmi2848672.contaboserver.net/bible',
   );
 
   String baseUrl = _defaultBaseUrl;
