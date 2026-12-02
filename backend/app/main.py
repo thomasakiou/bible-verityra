@@ -16,6 +16,7 @@ app = FastAPI(
     title="Verityra Bible API",
     description="Backend API for Verityra Bible — Read. Discover. Understand. Grow.",
     version="1.0.0",
+    root_path="/bible",
     lifespan=lifespan,
 )
 
