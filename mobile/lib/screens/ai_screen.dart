@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/verityra_loading.dart';
 
 class AiScreen extends StatefulWidget {
   final ApiService api;
@@ -114,7 +115,7 @@ class _AiScreenState extends State<AiScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        if (_loading) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+        if (_loading) const VerityraLoader(message: 'Searching Scripture...'),
         if (_error != null)
           Card(
             color: Colors.red.shade50,

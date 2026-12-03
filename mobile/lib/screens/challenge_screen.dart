@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/verityra_loading.dart';
 
 class ChallengeScreen extends StatefulWidget {
   final ApiService api;
@@ -487,7 +488,7 @@ class _ChallengeScreenState extends State<ChallengeScreen> with SingleTickerProv
         ),
         const SizedBox(height: 14),
         if (_loading)
-          const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
+          const VerityraLoader(message: 'Preparing Bible Challenge...')
         else if (_questions.isEmpty)
           Card(
             child: Padding(

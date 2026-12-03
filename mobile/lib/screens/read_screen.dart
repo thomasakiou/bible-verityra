@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/verityra_loading.dart';
 
 class ReadScreen extends StatefulWidget {
   final ApiService api;
@@ -33,10 +36,156 @@ class _ReadScreenState extends State<ReadScreen> {
   bool _loading = true;
   String? _error;
 
+  // Audio Bible (TTS + real-time word-by-word highlighting)
+  final FlutterTts _tts = FlutterTts();
+  bool _isSpeaking = false;
+  String _voiceGender = 'woman'; // 'man' or 'woman'
+  int? _speakingVerseIdx;
+  int _wordStart = -1;
+  int _wordEnd = -1;
+  int _speechSessionId = 0;
+  Timer? _wordSyncTimer;
+  DateTime? _verseStartTime;
+  String _activeSpeechText = '';
+  int _verseCharCount = 0;
+  double _charsPerSecond = 13.5; // Auto-calibrates after each verse
+
   @override
   void initState() {
     super.initState();
+    _initTts();
     _loadInitial();
+  }
+
+  void _initTts() {
+    _tts.setSpeechRate(0.48);
+    _applyVoiceGender(_voiceGender);
+    _tts.setStartHandler(() {
+      if (!mounted || !_isSpeaking || _activeSpeechText.isEmpty) return;
+      _verseStartTime = DateTime.now();
+      _startWordSyncSchedule(_activeSpeechText, _speechSessionId);
+    });
+    _tts.setCompletionHandler(() {
+      _wordSyncTimer?.cancel();
+      if (!mounted || !_isSpeaking) return;
+      // Self-calibrate reading speed from actual verse playback duration
+      if (_verseStartTime != null && _verseCharCount > 10) {
+        final elapsedSec = DateTime.now().difference(_verseStartTime!).inMilliseconds / 1000.0;
+        if (elapsedSec > 0.6) {
+          final measured = (_verseCharCount / elapsedSec).clamp(8.0, 24.0);
+          _charsPerSecond = (_charsPerSecond * 0.4) + (measured * 0.6);
+        }
+      }
+      final verses = (_chapterData?['verses'] as List<dynamic>?) ?? [];
+      final nextIdx = (_speakingVerseIdx ?? -1) + 1;
+      if (nextIdx < verses.length) {
+        _speakVerseAt(nextIdx);
+      } else {
+        _stopAudio();
+      }
+    });
+    _tts.setErrorHandler((_) {
+      _wordSyncTimer?.cancel();
+      if (mounted) _stopAudio();
+    });
+  }
+
+  void _startWordSyncSchedule(String text, int session) {
+    _wordSyncTimer?.cancel();
+    final matches = RegExp(r'\S+').allMatches(text).toList();
+    if (matches.isEmpty) return;
+
+    int idx = 0;
+    void scheduleNext() {
+      if (!mounted || !_isSpeaking || session != _speechSessionId || idx >= matches.length) return;
+      final m = matches[idx];
+      setState(() {
+        _wordStart = m.start;
+        _wordEnd = m.end;
+      });
+      final wordText = text.substring(m.start, m.end);
+      // Duration proportional to word length + natural punctuation pause
+      var ms = ((wordText.length + 1) / _charsPerSecond * 1000).round().clamp(140, 1200);
+      if (wordText.endsWith(',') || wordText.endsWith(';') || wordText.endsWith(':')) {
+        ms += 170;
+      } else if (wordText.endsWith('.') || wordText.endsWith('!') || wordText.endsWith('?')) {
+        ms += 280;
+      }
+      idx++;
+      _wordSyncTimer = Timer(Duration(milliseconds: ms), scheduleNext);
+    }
+
+    // Small initial audio startup latency (~180ms) before first word is heard
+    _wordSyncTimer = Timer(const Duration(milliseconds: 180), scheduleNext);
+  }
+
+  Future<void> _applyVoiceGender(String gender) async {
+    _voiceGender = gender;
+    try {
+      final rawVoices = await _tts.getVoices;
+      if (rawVoices is List) {
+        final target = gender == 'man' ? 'male' : 'female';
+        for (final v in rawVoices) {
+          if (v is Map) {
+            final name = (v['name'] ?? '').toString().toLowerCase();
+            final locale = (v['locale'] ?? '').toString().toLowerCase();
+            final vGender = (v['gender'] ?? '').toString().toLowerCase();
+            final isEn = locale.startsWith('en');
+            final matchesGender = vGender == target ||
+                (gender == 'man' && (name.contains('male') && !name.contains('female') || name.contains('-iom-') || name.contains('-tpd-'))) ||
+                (gender == 'woman' && (name.contains('female') || name.contains('-sfg-') || name.contains('-iob-')));
+            if (isEn && matchesGender && v['name'] != null && v['locale'] != null) {
+              await _tts.setVoice({'name': v['name'].toString(), 'locale': v['locale'].toString()});
+              break;
+            }
+          }
+        }
+      }
+      // Pitch ensures a distinct Man vs Woman voice even when device has a single offline TTS voice
+      await _tts.setPitch(gender == 'man' ? 0.80 : 1.16);
+    } catch (_) {}
+  }
+
+  Future<void> _speakVerseAt(int index) async {
+    final verses = (_chapterData?['verses'] as List<dynamic>?) ?? [];
+    if (index < 0 || index >= verses.length) {
+      await _stopAudio();
+      return;
+    }
+    final text = (verses[index] as Map<String, dynamic>)['clean_text'] as String;
+    _wordSyncTimer?.cancel();
+    _speechSessionId++;
+    _activeSpeechText = text;
+    _verseCharCount = text.length;
+    _verseStartTime = null;
+    setState(() {
+      _isSpeaking = true;
+      _speakingVerseIdx = index;
+      _wordStart = -1;
+      _wordEnd = -1;
+    });
+    await _tts.speak(text);
+  }
+
+  Future<void> _stopAudio() async {
+    _speechSessionId++;
+    _wordSyncTimer?.cancel();
+    await _tts.stop();
+    if (mounted) {
+      setState(() {
+        _isSpeaking = false;
+        _speakingVerseIdx = null;
+        _wordStart = -1;
+        _wordEnd = -1;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _wordSyncTimer?.cancel();
+    _tts.stop();
+    super.dispose();
   }
 
   @override
@@ -87,6 +236,7 @@ class _ReadScreenState extends State<ReadScreen> {
   }
 
   Future<void> _loadChapter() async {
+    await _stopAudio();
     setState(() {
       _loading = true;
       _error = null;
@@ -312,7 +462,7 @@ class _ReadScreenState extends State<ReadScreen> {
     );
   }
 
-  void _openVerseActions(Map<String, dynamic> verse) {
+  void _openVerseActions(Map<String, dynamic> verse, int verseIndex) {
     final vNum = verse['verse'] as int;
     final vText = verse['clean_text'] as String;
     final bookName = _chapterData?['book_name'] ?? '';
@@ -330,6 +480,15 @@ class _ReadScreenState extends State<ReadScreen> {
               const SizedBox(height: 6),
               Text(vText, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey.shade700)),
               const Divider(height: 20),
+              ListTile(
+                leading: const Icon(Icons.volume_up, color: Colors.deepOrange),
+                title: const Text('Listen from This Verse'),
+                subtitle: const Text('Audio Bible with live word highlighting'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _speakVerseAt(verseIndex);
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.compare_arrows, color: VerityraTheme.navy),
                 title: const Text('Compare Across All Versions'),
@@ -568,6 +727,46 @@ class _ReadScreenState extends State<ReadScreen> {
                   onPressed: _openVersionPicker,
                 ),
                 const Spacer(),
+                PopupMenuButton<String>(
+                  icon: Icon(
+                    _voiceGender == 'man' ? Icons.face : Icons.face_3,
+                    size: 20,
+                  ),
+                  tooltip: 'Audio Voice (${_voiceGender == 'man' ? 'Man' : 'Woman'})',
+                  onSelected: (g) async {
+                    final wasSpeaking = _isSpeaking;
+                    final idx = _speakingVerseIdx ?? 0;
+                    await _applyVoiceGender(g);
+                    if (mounted) setState(() {});
+                    if (wasSpeaking) {
+                      await _tts.stop();
+                      await _speakVerseAt(idx);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    CheckedPopupMenuItem(
+                      value: 'man',
+                      checked: _voiceGender == 'man',
+                      child: const Text('Man Voice'),
+                    ),
+                    CheckedPopupMenuItem(
+                      value: 'woman',
+                      checked: _voiceGender == 'woman',
+                      child: const Text('Woman Voice'),
+                    ),
+                  ],
+                ),
+                IconButton(
+                  icon: Icon(_isSpeaking ? Icons.stop_circle : Icons.volume_up_outlined, color: _isSpeaking ? Colors.red : null),
+                  tooltip: _isSpeaking ? 'Stop Audio Bible' : 'Listen to Chapter',
+                  onPressed: () {
+                    if (_isSpeaking) {
+                      _stopAudio();
+                    } else {
+                      _speakVerseAt(0);
+                    }
+                  },
+                ),
                 IconButton(icon: const Icon(Icons.search), onPressed: _openSearchSheet),
               ],
             ),
@@ -575,7 +774,7 @@ class _ReadScreenState extends State<ReadScreen> {
         ),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const VerityraLoader(message: 'Opening Scripture...')
               : _error != null
                   ? Center(
                       child: Padding(
@@ -595,11 +794,39 @@ class _ReadScreenState extends State<ReadScreen> {
                       itemCount: verses.length,
                       itemBuilder: (_, i) {
                         final v = verses[i] as Map<String, dynamic>;
+                        final text = v['clean_text'] as String;
+                        final isActiveVerse = _isSpeaking && _speakingVerseIdx == i;
+                        final hasWordRange = isActiveVerse && _wordStart >= 0 && _wordEnd > _wordStart && _wordEnd <= text.length;
+
+                        final List<TextSpan> textSpans;
+                        if (hasWordRange) {
+                          textSpans = [
+                            TextSpan(text: text.substring(0, _wordStart)),
+                            TextSpan(
+                              text: text.substring(_wordStart, _wordEnd),
+                              style: TextStyle(
+                                color: VerityraTheme.navy,
+                                backgroundColor: VerityraTheme.gold.withValues(alpha: 0.45),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            TextSpan(text: text.substring(_wordEnd)),
+                          ];
+                        } else {
+                          textSpans = [TextSpan(text: text)];
+                        }
+
                         return InkWell(
-                          onTap: () => _openVerseActions(v),
+                          onTap: () => _openVerseActions(v, i),
                           borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                          child: Container(
+                            decoration: isActiveVerse
+                                ? BoxDecoration(
+                                    color: VerityraTheme.gold.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  )
+                                : null,
+                            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
                             child: RichText(
                               text: TextSpan(
                                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.55, fontSize: 16.5),
@@ -612,7 +839,7 @@ class _ReadScreenState extends State<ReadScreen> {
                                       fontSize: 13,
                                     ),
                                   ),
-                                  TextSpan(text: v['clean_text'] as String),
+                                  ...textSpans,
                                 ],
                               ),
                             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/verityra_loading.dart';
 import 'academy_screen.dart';
 import 'community_screen.dart';
 
@@ -196,10 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildDailyVerseCard(BuildContext context) {
     if (_loading) {
       return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Center(child: CircularProgressIndicator()),
-        ),
+        child: VerityraLoader(message: 'Loading Verse of the Day...'),
       );
     }
     if (_error != null || _dailyVerse == null) {

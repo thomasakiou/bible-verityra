@@ -8,6 +8,7 @@ import 'screens/read_screen.dart';
 import 'services/api_service.dart';
 import 'services/prayer_notification_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/verityra_loading.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,8 +21,9 @@ void main() async {
 
 class VerityraBibleApp extends StatefulWidget {
   final ApiService api;
+  final bool showSplash;
 
-  const VerityraBibleApp({super.key, required this.api});
+  const VerityraBibleApp({super.key, required this.api, this.showSplash = true});
 
   @override
   State<VerityraBibleApp> createState() => _VerityraBibleAppState();
@@ -29,6 +31,7 @@ class VerityraBibleApp extends StatefulWidget {
 
 class _VerityraBibleAppState extends State<VerityraBibleApp> {
   ThemeMode _themeMode = ThemeMode.light;
+  late bool _showingSplash = widget.showSplash;
 
   @override
   Widget build(BuildContext context) {
@@ -38,14 +41,23 @@ class _VerityraBibleAppState extends State<VerityraBibleApp> {
       theme: VerityraTheme.lightTheme,
       darkTheme: VerityraTheme.darkTheme,
       themeMode: _themeMode,
-      home: MainShell(
-        api: widget.api,
-        isDark: _themeMode == ThemeMode.dark,
-        onToggleTheme: () {
-          setState(() {
-            _themeMode = _themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
-          });
-        },
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 450),
+        child: _showingSplash
+            ? VerityraSplashScreen(
+                onFinished: () {
+                  if (mounted) setState(() => _showingSplash = false);
+                },
+              )
+            : MainShell(
+                api: widget.api,
+                isDark: _themeMode == ThemeMode.dark,
+                onToggleTheme: () {
+                  setState(() {
+                    _themeMode = _themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+                  });
+                },
+              ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/verityra_loading.dart';
 
 class GrowScreen extends StatefulWidget {
   final ApiService api;
@@ -297,7 +298,7 @@ class _GrowScreenState extends State<GrowScreen> with SingleTickerProviderStateM
         ),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const VerityraLoader(message: 'Loading Spiritual Growth...')
               : TabBarView(
                   controller: _tabController,
                   children: [

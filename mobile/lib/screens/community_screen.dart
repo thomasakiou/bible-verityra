@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/verityra_loading.dart';
 
 class CommunityScreen extends StatefulWidget {
   final ApiService api;
@@ -330,7 +331,7 @@ class _CommunityScreenState extends State<CommunityScreen> with SingleTickerProv
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const VerityraLoader(message: 'Loading Fellowship...')
           : TabBarView(
               controller: _tabController,
               children: [

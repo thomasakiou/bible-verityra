@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../services/prayer_notification_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/verityra_loading.dart';
 
 class PrayerMomentScreen extends StatefulWidget {
   final ApiService api;
@@ -112,7 +113,7 @@ class _PrayerMomentScreenState extends State<PrayerMomentScreen> {
         title: const Text('Prayer & Scripture'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const VerityraLoader(message: 'Preparing Prayer & Scripture...')
           : ListView(
               padding: const EdgeInsets.all(18),
               children: [

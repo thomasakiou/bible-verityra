@@ -12,7 +12,7 @@ class PrayerNotificationService {
   String? pendingSlot;
   void Function(String slot)? onPrayerNotificationTap;
 
-  static const String _channelId = 'verityra_prayer_bell_v1';
+  static const String _channelId = 'verityra_prayer_bell_v2';
   static const String _channelName = 'Daily Prayer Bell';
   static const String _channelDesc = 'Three daily prayer reminders with Christian bell chime';
 
@@ -46,11 +46,27 @@ class PrayerNotificationService {
       }
 
       _initialized = true;
+      await _ensureAndroidChannel();
       await requestPermissions();
       await scheduleThreeDailyPrayers();
     } catch (_) {
       // Never block app startup if notification setup fails on a device
     }
+  }
+
+  Future<void> _ensureAndroidChannel() async {
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl == null) return;
+    const channel = AndroidNotificationChannel(
+      _channelId,
+      _channelName,
+      description: _channelDesc,
+      importance: Importance.max,
+      playSound: true,
+      sound: RawResourceAndroidNotificationSound('christian_bell'),
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+    );
+    await androidImpl.createNotificationChannel(channel);
   }
 
   String _slotFromResponse(NotificationResponse details) {
@@ -118,6 +134,10 @@ class PrayerNotificationService {
       (id: 103, hour: 20, minute: 0, slot: 'evening', title: 'Evening Prayer • 8:00 PM', body: 'Tap to read today’s evening scripture and prayer.'),
     ];
 
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final canExact = (await androidImpl?.canScheduleExactNotifications()) ?? false;
+    final scheduleMode = canExact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle;
+
     final nowLocal = DateTime.now();
     for (final item in times) {
       // Use device's local regional DateTime, then convert to TZDateTime in UTC so regional offsets/DST are exact
@@ -133,7 +153,7 @@ class PrayerNotificationService {
         body: item.body,
         scheduledDate: scheduledUtc,
         notificationDetails: _bellDetails(),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.time,
         payload: item.slot,
       );

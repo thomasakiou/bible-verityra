@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/verityra_loading.dart';
 
 class AcademyScreen extends StatefulWidget {
   final ApiService api;
@@ -82,7 +83,7 @@ class _AcademyScreenState extends State<AcademyScreen> with SingleTickerProvider
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const VerityraLoader(message: 'Loading Bible Academy...')
           : TabBarView(
               controller: _tabController,
               children: [

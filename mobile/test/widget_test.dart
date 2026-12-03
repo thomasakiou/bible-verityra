@@ -9,7 +9,7 @@ void main() {
     final api = ApiService();
     await api.init();
 
-    await tester.pumpWidget(VerityraBibleApp(api: api));
+    await tester.pumpWidget(VerityraBibleApp(api: api, showSplash: false));
     expect(find.text('VERITYRA BIBLE'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Read'), findsOneWidget);
