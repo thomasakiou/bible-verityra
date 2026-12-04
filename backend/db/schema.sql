@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     preferred_version_code VARCHAR(32) DEFAULT 'kjvpce',
     streak_days INTEGER NOT NULL DEFAULT 1,
+    last_active_date DATE,
     points DOUBLE PRECISION NOT NULL DEFAULT 0,
     verses_learned INTEGER NOT NULL DEFAULT 0,
     church_name VARCHAR(160),

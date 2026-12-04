@@ -189,6 +189,9 @@ class _ChallengeScreenState extends State<ChallengeScreen> with SingleTickerProv
     } else {
       _timer?.cancel();
       setState(() => _finished = true);
+      if (_score > 0) {
+        await widget.api.recordVersesLearned(_score);
+      }
       final double earned = _isTimed
           ? (_score * 5.0)
           : (_easyCorrect * 1.0 + _mediumCorrect * 1.5 + _hardCorrect * 2.0);

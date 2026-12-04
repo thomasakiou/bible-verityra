@@ -48,7 +48,7 @@ class _ReadScreenState extends State<ReadScreen> {
   DateTime? _verseStartTime;
   String _activeSpeechText = '';
   int _verseCharCount = 0;
-  double _charsPerSecond = 13.5; // Auto-calibrates after each verse
+  double _charsPerSecond = 16.0; // Auto-calibrates after each verse
 
   @override
   void initState() {
@@ -104,19 +104,18 @@ class _ReadScreenState extends State<ReadScreen> {
         _wordEnd = m.end;
       });
       final wordText = text.substring(m.start, m.end);
-      // Duration proportional to word length + natural punctuation pause
-      var ms = ((wordText.length + 1) / _charsPerSecond * 1000).round().clamp(140, 1200);
+      // Duration proportional to word length + light punctuation pause
+      var ms = ((wordText.length + 1) / _charsPerSecond * 1000).round().clamp(85, 900);
       if (wordText.endsWith(',') || wordText.endsWith(';') || wordText.endsWith(':')) {
-        ms += 170;
+        ms += 80;
       } else if (wordText.endsWith('.') || wordText.endsWith('!') || wordText.endsWith('?')) {
-        ms += 280;
+        ms += 130;
       }
       idx++;
       _wordSyncTimer = Timer(Duration(milliseconds: ms), scheduleNext);
     }
 
-    // Small initial audio startup latency (~180ms) before first word is heard
-    _wordSyncTimer = Timer(const Duration(milliseconds: 180), scheduleNext);
+    scheduleNext();
   }
 
   Future<void> _applyVoiceGender(String gender) async {
@@ -210,13 +209,18 @@ class _ReadScreenState extends State<ReadScreen> {
         widget.api.getChapter(widget.activeVersion, widget.bookNumber, widget.chapter),
       ]);
       if (mounted) {
+        final chData = results[2] as Map<String, dynamic>;
         setState(() {
           _downloadedVersions = downloaded.toSet();
           _versions = results[0] as List<dynamic>;
           _books = results[1] as List<dynamic>;
-          _chapterData = results[2] as Map<String, dynamic>;
+          _chapterData = chData;
           _loading = false;
         });
+        final vCount = (chData['verses'] as List<dynamic>?)?.length ?? 0;
+        if (vCount > 0) {
+          widget.api.recordChapterRead(widget.bookNumber, widget.chapter, vCount);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -243,7 +247,13 @@ class _ReadScreenState extends State<ReadScreen> {
     });
     try {
       final data = await widget.api.getChapter(widget.activeVersion, widget.bookNumber, widget.chapter);
-      if (mounted) setState(() => _chapterData = data);
+      if (mounted) {
+        setState(() => _chapterData = data);
+        final vCount = (data['verses'] as List<dynamic>?)?.length ?? 0;
+        if (vCount > 0) {
+          widget.api.recordChapterRead(widget.bookNumber, widget.chapter, vCount);
+        }
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {

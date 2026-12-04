@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import json
 import secrets
 import string
@@ -42,22 +43,57 @@ def register(body: RegisterRequest):
     return {"token": token, "user": user}
 
 
+def _touch_user_streak(cur, user_id: int) -> dict:
+    today = date.today()
+    cur.execute(
+        "SELECT id, email, display_name, preferred_version_code, streak_days, last_active_date, created_at::date AS created_date, points, verses_learned, church_name, is_premium FROM users WHERE id = %s",
+        (user_id,),
+    )
+    row = cur.fetchone()
+    last_date = row["last_active_date"] or row["created_date"]
+    streak = row["streak_days"]
+    if last_date != today:
+        if last_date == today - timedelta(days=1):
+            streak += 1
+        else:
+            streak = 1
+        cur.execute(
+            "UPDATE users SET streak_days = %s, last_active_date = %s WHERE id = %s",
+            (streak, today, user_id),
+        )
+    elif row["last_active_date"] is None:
+        cur.execute("UPDATE users SET last_active_date = %s WHERE id = %s", (today, user_id))
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "display_name": row["display_name"],
+        "preferred_version_code": row["preferred_version_code"],
+        "streak_days": streak,
+        "points": row["points"],
+        "verses_learned": row["verses_learned"],
+        "church_name": row["church_name"],
+        "is_premium": row["is_premium"],
+    }
+
+
 @router.post("/auth/login")
 def login(body: LoginRequest):
     email = body.email.strip().lower()
     with get_cursor() as cur:
-        cur.execute("SELECT * FROM users WHERE email = %s", (email,))
+        cur.execute("SELECT id, password_hash FROM users WHERE email = %s", (email,))
         row = cur.fetchone()
-    if not row or not verify_password(body.password, row["password_hash"]):
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-    user = {k: row[k] for k in ("id", "email", "display_name", "preferred_version_code", "streak_days", "points", "verses_learned", "is_premium")}
+        if not row or not verify_password(body.password, row["password_hash"]):
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        user = _touch_user_streak(cur, row["id"])
     token = create_token(user["id"], user["email"])
     return {"token": token, "user": user}
 
 
 @router.get("/auth/me")
 def me(user: dict = Depends(get_current_user)):
-    return {"user": user}
+    with get_cursor() as cur:
+        updated = _touch_user_streak(cur, user["id"])
+    return {"user": updated}
 
 
 # --- Bookmarks & Highlights ---
@@ -439,6 +475,21 @@ def submit_quiz(body: QuizSubmitRequest, user: dict = Depends(get_current_user))
         "level": _compute_level(new_points),
         "newly_earned_badges": newly_earned,
     }
+
+
+class VersesLearnedRequest(BaseModel):
+    count: int = Field(..., ge=1, le=200)
+
+
+@router.post("/profile/verses-learned")
+def add_verses_learned(body: VersesLearnedRequest, user: dict = Depends(get_current_user)):
+    with get_cursor() as cur:
+        cur.execute(
+            "UPDATE users SET verses_learned = verses_learned + %s WHERE id = %s RETURNING verses_learned",
+            (body.count, user["id"]),
+        )
+        new_count = cur.fetchone()["verses_learned"]
+    return {"verses_learned": new_count}
 
 
 @router.get("/profile/progression")

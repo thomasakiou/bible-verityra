@@ -19,8 +19,14 @@ class ApiService {
   bool get isAuthenticated => _token != null && _token!.isNotEmpty;
 
   double get totalPoints => ((currentUser?['points'] as num?)?.toDouble()) ?? localPoints;
-  int get streakDays => (currentUser?['streak_days'] as int?) ?? localStreak;
-  int get versesLearned => (currentUser?['verses_learned'] as int?) ?? localVersesLearned;
+  int get streakDays {
+    final remote = (currentUser?['streak_days'] as int?) ?? 1;
+    return remote > localStreak ? remote : localStreak;
+  }
+  int get versesLearned {
+    final remote = (currentUser?['verses_learned'] as int?) ?? 0;
+    return remote > localVersesLearned ? remote : localVersesLearned;
+  }
 
   String get formattedPoints {
     final pts = totalPoints;
@@ -33,9 +39,63 @@ class ApiService {
     localPoints = prefs.getDouble('local_points') ?? (prefs.getInt('local_points')?.toDouble() ?? 0);
     localStreak = prefs.getInt('local_streak') ?? 1;
     localVersesLearned = prefs.getInt('local_verses_learned') ?? 0;
+
+    // Update daily streak locally based on calendar date
+    final now = DateTime.now();
+    final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final yesterday = now.subtract(const Duration(days: 1));
+    final yesterdayStr =
+        '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+    final lastDate = prefs.getString('local_last_active_date');
+    if (lastDate != todayStr) {
+      if (lastDate == yesterdayStr) {
+        localStreak += 1;
+      } else if (lastDate != null) {
+        localStreak = 1;
+      }
+      await prefs.setInt('local_streak', localStreak);
+      await prefs.setString('local_last_active_date', todayStr);
+    }
+
     final userJson = prefs.getString('auth_user');
     if (userJson != null) {
       currentUser = jsonDecode(userJson) as Map<String, dynamic>;
+    }
+  }
+
+  Future<void> recordVersesLearned(int count) async {
+    if (count <= 0) return;
+    localVersesLearned += count;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('local_verses_learned', localVersesLearned);
+    if (currentUser != null) {
+      currentUser!['verses_learned'] = ((currentUser!['verses_learned'] as int?) ?? 0) + count;
+      await prefs.setString('auth_user', jsonEncode(currentUser));
+    }
+    if (isAuthenticated) {
+      try {
+        final res = await _post('/api/v1/profile/verses-learned', {'count': count});
+        final serverCount = res['verses_learned'] as int?;
+        if (serverCount != null && currentUser != null) {
+          currentUser!['verses_learned'] = serverCount;
+          if (serverCount > localVersesLearned) {
+            localVersesLearned = serverCount;
+            await prefs.setInt('local_verses_learned', localVersesLearned);
+          }
+          await prefs.setString('auth_user', jsonEncode(currentUser));
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> recordChapterRead(int bookNumber, int chapter, int verseCount) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = '${bookNumber}_$chapter';
+    final seen = Set<String>.from(prefs.getStringList('read_chapters_set') ?? []);
+    if (!seen.contains(key)) {
+      seen.add(key);
+      await prefs.setStringList('read_chapters_set', seen.toList());
+      await recordVersesLearned(verseCount);
     }
   }
 

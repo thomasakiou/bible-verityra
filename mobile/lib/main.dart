@@ -90,6 +90,10 @@ class _MainShellState extends State<MainShell> {
     super.initState();
     PrayerNotificationService.instance.onPrayerNotificationTap = _openPrayerMoment;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (widget.api.isAuthenticated) {
+        await widget.api.refreshMe();
+        if (mounted) setState(() {});
+      }
       await PrayerNotificationService.instance.init();
       final pending = PrayerNotificationService.instance.pendingSlot;
       if (pending != null) {
