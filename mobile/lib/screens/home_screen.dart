@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/verityra_loading.dart';
@@ -321,15 +322,31 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () {
-                widget.onOpenChapter(dv['book_number'] as int, dv['chapter'] as int);
-              },
-              icon: const Icon(Icons.menu_book, color: VerityraTheme.gold, size: 18),
-              label: const Text('Read in Context', style: TextStyle(color: VerityraTheme.gold)),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton.icon(
+                onPressed: () {
+                  final text = 'VERSE OF THE DAY — ${dv['reference']} (${dv['version_name']})\n'
+                      '"${dv['text'] ?? ''}"\n\n'
+                      'Devotional: ${dv['devotional'] ?? ''}\n'
+                      'Reflection: ${dv['reflection'] ?? ''}\n'
+                      'Prayer: ${dv['prayer_point'] ?? ''}\n'
+                      'Confession: ${dv['daily_confession'] ?? ''}\n\n'
+                      'Shared via Verityra Bible';
+                  SharePlus.instance.share(ShareParams(text: text));
+                },
+                icon: const Icon(Icons.share, color: Colors.white70, size: 18),
+                label: const Text('Share Devotional', style: TextStyle(color: Colors.white70)),
+              ),
+              TextButton.icon(
+                onPressed: () {
+                  widget.onOpenChapter(dv['book_number'] as int, dv['chapter'] as int);
+                },
+                icon: const Icon(Icons.menu_book, color: VerityraTheme.gold, size: 18),
+                label: const Text('Read in Context', style: TextStyle(color: VerityraTheme.gold)),
+              ),
+            ],
           ),
         ],
       ),

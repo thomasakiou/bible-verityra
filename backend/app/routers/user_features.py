@@ -278,6 +278,8 @@ def get_quiz_questions(
 
         cur.execute(f"SELECT COUNT(*) AS cnt FROM quiz_questions {cat_filter}", cat_params)
         total_bank = cur.fetchone()["cnt"]
+        cur.execute("SELECT COUNT(*) AS cnt FROM quiz_questions")
+        overall_total = cur.fetchone()["cnt"]
 
         if user is None:
             # Guest users get only a small repeating sample (4 questions from a tiny 6-question pool)
@@ -301,7 +303,7 @@ def get_quiz_questions(
                 "is_guest": True,
                 "total_bank": total_bank,
                 "remaining_unseen": 0,
-                "message": "Guest mode: limited to 4 sample questions with repetition. Create a free account to unlock 1,100+ questions without repetition!",
+                "message": f"Guest mode: limited to 4 sample questions with repetition. Create a free account to unlock all {overall_total:,} questions without repetition!",
             }
 
         # Signed-in user: serve unseen questions without repetition

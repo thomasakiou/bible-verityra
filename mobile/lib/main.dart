@@ -189,6 +189,31 @@ class _MainShellState extends State<MainShell> {
         ),
         actions: [
           IconButton(
+            icon: Icon(
+              PrayerNotificationService.instance.enabled
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_off_outlined,
+            ),
+            tooltip: PrayerNotificationService.instance.enabled
+                ? 'Notifications ON (tap to turn off)'
+                : 'Notifications OFF (tap to turn on)',
+            onPressed: () async {
+              final next = !PrayerNotificationService.instance.enabled;
+              await PrayerNotificationService.instance.setEnabled(next);
+              if (!context.mounted) return;
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    next
+                        ? 'App notifications turned ON (7:00 AM, 12:00 PM, 8:00 PM)'
+                        : 'App notifications turned OFF',
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
             icon: Icon(widget.isDark ? Icons.light_mode : Icons.dark_mode),
             onPressed: widget.onToggleTheme,
             tooltip: 'Toggle theme',

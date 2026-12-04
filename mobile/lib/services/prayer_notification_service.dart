@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -9,6 +10,7 @@ class PrayerNotificationService {
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
+  bool enabled = true;
   String? pendingSlot;
   void Function(String slot)? onPrayerNotificationTap;
 
@@ -45,13 +47,33 @@ class PrayerNotificationService {
         await stopRingingAndReschedule(resp.id);
       }
 
+      final prefs = await SharedPreferences.getInstance();
+      enabled = prefs.getBool('prayer_notifications_enabled') ?? true;
+
       _initialized = true;
       await _ensureAndroidChannel();
-      await requestPermissions();
-      await scheduleThreeDailyPrayers();
+      if (enabled) {
+        await requestPermissions();
+        await scheduleThreeDailyPrayers();
+      }
     } catch (_) {
       // Never block app startup if notification setup fails on a device
     }
+  }
+
+  Future<void> setEnabled(bool value) async {
+    enabled = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('prayer_notifications_enabled', value);
+      if (value) {
+        if (!_initialized) await init();
+        await requestPermissions();
+        await scheduleThreeDailyPrayers();
+      } else {
+        await _plugin.cancelAll();
+      }
+    } catch (_) {}
   }
 
   Future<void> _ensureAndroidChannel() async {
@@ -126,7 +148,7 @@ class PrayerNotificationService {
   }
 
   Future<void> scheduleThreeDailyPrayers() async {
-    if (kIsWeb) return;
+    if (kIsWeb || !enabled) return;
 
     const times = [
       (id: 101, hour: 7, minute: 0, slot: 'morning', title: 'Morning Prayer • 7:00 AM', body: 'Tap to read today’s morning scripture and prayer.'),

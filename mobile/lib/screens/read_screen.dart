@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:share_plus/share_plus.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/verityra_loading.dart';
@@ -476,11 +477,13 @@ class _ReadScreenState extends State<ReadScreen> {
     final vNum = verse['verse'] as int;
     final vText = verse['clean_text'] as String;
     final bookName = _chapterData?['book_name'] ?? '';
+    final versionName = _chapterData?['version_name'] ?? widget.activeVersion.toUpperCase();
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -490,6 +493,19 @@ class _ReadScreenState extends State<ReadScreen> {
               const SizedBox(height: 6),
               Text(vText, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey.shade700)),
               const Divider(height: 20),
+              ListTile(
+                leading: const Icon(Icons.share, color: Colors.green),
+                title: const Text('Share Verse'),
+                subtitle: const Text('Share to WhatsApp, Facebook & more'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  SharePlus.instance.share(
+                    ShareParams(
+                      text: '"$vText"\n— $bookName ${widget.chapter}:$vNum ($versionName)\n\nShared via Verityra Bible',
+                    ),
+                  );
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.volume_up, color: Colors.deepOrange),
                 title: const Text('Listen from This Verse'),

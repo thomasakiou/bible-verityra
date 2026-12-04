@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/verityra_loading.dart';
@@ -528,7 +529,22 @@ class _ChallengeScreenState extends State<ChallengeScreen> with SingleTickerProv
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text('Question ${_currentIndex + 1} of ${_questions.length}', style: const TextStyle(fontWeight: FontWeight.w600, color: VerityraTheme.gold)),
-                Text('Score: $_score', style: const TextStyle(fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    Text('Score: $_score', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    IconButton(
+                      icon: const Icon(Icons.share, size: 18),
+                      tooltip: 'Share Quiz Question',
+                      onPressed: () {
+                        final shareText = 'Bible Quiz Challenge (${q['category']}):\n'
+                            '${q['question']}\n'
+                            'A) ${options[0]}\nB) ${options[1]}\nC) ${options[2]}\nD) ${options[3]}\n\n'
+                            'Can you answer this? Try Verityra Bible!';
+                        SharePlus.instance.share(ShareParams(text: shareText));
+                      },
+                    ),
+                  ],
+                ),
               ],
             ),
             if (_isTimed) ...[
@@ -639,10 +655,27 @@ class _ChallengeScreenState extends State<ChallengeScreen> with SingleTickerProv
               ),
             ],
             const SizedBox(height: 18),
-            FilledButton.icon(
-              onPressed: () => _loadQuiz(),
-              icon: const Icon(Icons.replay),
-              label: const Text('Play Again'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    SharePlus.instance.share(
+                      ShareParams(
+                        text: 'I just scored $_score/${_questions.length} in the Verityra Bible Challenge! Think you can beat my score? Join me on Verityra Bible!',
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.share),
+                  label: const Text('Share'),
+                ),
+                const SizedBox(width: 12),
+                FilledButton.icon(
+                  onPressed: () => _loadQuiz(),
+                  icon: const Icon(Icons.replay),
+                  label: const Text('Play Again'),
+                ),
+              ],
             ),
           ],
         ),
