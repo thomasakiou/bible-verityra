@@ -340,61 +340,101 @@ class _ReadScreenState extends State<ReadScreen> {
   }
 
   void _openBookPicker() {
+    final filterCtrl = TextEditingController();
+    String query = '';
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.75,
-        builder: (_, ctrl) => Column(
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Select Book & Chapter', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            ),
-            Expanded(
-              child: ListView.builder(
-                controller: ctrl,
-                itemCount: _books.length,
-                itemBuilder: (_, i) {
-                  final b = _books[i];
-                  final available = b['available_in_version'] == true;
-                  final chCount = b['chapter_count'] as int;
-                  return ExpansionTile(
-                    enabled: available,
-                    title: Text(
-                      b['localized_name'] as String,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: available ? null : Colors.grey,
-                      ),
-                    ),
-                    subtitle: Text('${b['testament']} • $chCount chapters'),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: List.generate(chCount, (cIdx) {
-                            final ch = cIdx + 1;
-                            return ActionChip(
-                              label: Text('$ch'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final filtered = query.isEmpty
+              ? _books
+              : _books.where((b) {
+                  final loc = (b['localized_name'] ?? '').toString().toLowerCase();
+                  final can = (b['canonical_name'] ?? '').toString().toLowerCase();
+                  final abbr = (b['abbreviation'] ?? '').toString().toLowerCase();
+                  return loc.contains(query) || can.contains(query) || abbr.contains(query);
+                }).toList();
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.8,
+            builder: (_, ctrl) => Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Text('Select Book & Chapter', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  child: TextField(
+                    controller: filterCtrl,
+                    decoration: InputDecoration(
+                      hintText: 'Search book (e.g. Genesis, Psalms, John)...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear),
                               onPressed: () {
-                                Navigator.pop(ctx);
-                                widget.onLocationChanged(b['book_number'] as int, ch);
+                                filterCtrl.clear();
+                                setModalState(() => query = '');
                               },
+                            )
+                          : null,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      isDense: true,
+                    ),
+                    onChanged: (val) => setModalState(() => query = val.trim().toLowerCase()),
+                  ),
+                ),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(child: Text('No matching books found.'))
+                      : ListView.builder(
+                          controller: ctrl,
+                          itemCount: filtered.length,
+                          itemBuilder: (_, i) {
+                            final b = filtered[i];
+                            final available = b['available_in_version'] == true;
+                            final chCount = b['chapter_count'] as int;
+                            return ExpansionTile(
+                              enabled: available,
+                              title: Text(
+                                b['localized_name'] as String,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: available ? null : Colors.grey,
+                                ),
+                              ),
+                              subtitle: Text('${b['testament']} • $chCount chapters'),
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: List.generate(chCount, (cIdx) {
+                                      final ch = cIdx + 1;
+                                      return ActionChip(
+                                        label: Text('$ch'),
+                                        onPressed: () {
+                                          Navigator.pop(ctx);
+                                          widget.onLocationChanged(b['book_number'] as int, ch);
+                                        },
+                                      );
+                                    }),
+                                  ),
+                                ),
+                              ],
                             );
-                          }),
+                          },
                         ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
