@@ -337,30 +337,91 @@ class _ReadScreenState extends State<ReadScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (isDownloading)
-                                    const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                                  else
-                                    IconButton(
-                                      icon: Icon(
-                                        isDownloaded ? Icons.offline_pin : Icons.download_for_offline_outlined,
-                                        color: isDownloaded ? Colors.green : Colors.grey,
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: VerityraTheme.gold.withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(20),
                                       ),
-                                      tooltip: isDownloaded ? 'Downloaded for offline' : 'Download for offline',
-                                      onPressed: () async {
-                                        if (isDownloaded) return;
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: VerityraTheme.gold)),
+                                          SizedBox(width: 6),
+                                          Text('Saving...', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: VerityraTheme.gold)),
+                                        ],
+                                      ),
+                                    )
+                                  else
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(20),
+                                      onTap: () async {
+                                        if (isDownloaded) {
+                                          await widget.api.removeDownloadedVersion(code);
+                                          final updated = await widget.api.getDownloadedVersions();
+                                          setModalState(() => _downloadedVersions = updated.toSet());
+                                          if (mounted) setState(() => _downloadedVersions = updated.toSet());
+                                          return;
+                                        }
                                         setModalState(() => _downloadingCode = code);
                                         setState(() => _downloadingCode = code);
                                         try {
                                           await widget.api.downloadVersionForOffline(code);
                                           final updated = await widget.api.getDownloadedVersions();
                                           setModalState(() => _downloadedVersions = updated.toSet());
-                                          if (mounted) setState(() => _downloadedVersions = updated.toSet());
+                                          if (mounted) {
+                                            setState(() => _downloadedVersions = updated.toSet());
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(content: Text('${v['name']} downloaded for offline reading!')),
+                                            );
+                                          }
+                                        } catch (e) {
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(content: Text('Download failed: ${e.toString().replaceFirst('Exception: ', '')}')),
+                                            );
+                                          }
                                         } finally {
                                           setModalState(() => _downloadingCode = null);
                                           if (mounted) setState(() => _downloadingCode = null);
                                         }
                                       },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: isDownloaded
+                                              ? Colors.green.withValues(alpha: 0.14)
+                                              : VerityraTheme.navy.withValues(alpha: 0.08),
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(
+                                            color: isDownloaded ? Colors.green.withValues(alpha: 0.45) : Colors.transparent,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isDownloaded ? Icons.offline_pin_rounded : Icons.cloud_download_rounded,
+                                              size: 16,
+                                              color: isDownloaded ? Colors.green.shade700 : VerityraTheme.navy,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              isDownloaded ? 'Offline' : 'Download',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: isDownloaded ? Colors.green.shade700 : VerityraTheme.navy,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                  if (selected) const Icon(Icons.check_circle, color: VerityraTheme.gold),
+                                  if (selected) ...[
+                                    const SizedBox(width: 6),
+                                    const Icon(Icons.check_circle, color: VerityraTheme.gold, size: 20),
+                                  ],
                                 ],
                               ),
                               onTap: () {

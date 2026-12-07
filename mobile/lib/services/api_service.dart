@@ -147,10 +147,10 @@ class ApiService {
         if (_token != null) 'Authorization': 'Bearer $_token',
       };
 
-  Future<Map<String, dynamic>> _get(String path) async {
+  Future<Map<String, dynamic>> _get(String path, {Duration timeout = const Duration(seconds: 6)}) async {
     final resp = await http
         .get(Uri.parse('$baseUrl$path'), headers: _headers)
-        .timeout(const Duration(seconds: 6));
+        .timeout(timeout);
     if (resp.statusCode >= 400) {
       throw Exception(_extractError(resp));
     }
@@ -197,34 +197,9 @@ class ApiService {
 
   Future<void> downloadVersionForOffline(String versionCode) async {
     final code = versionCode.toLowerCase();
-    final data = await _get('/api/v1/bible/download/$code');
+    final data = await _get('/api/v1/bible/download/$code', timeout: const Duration(seconds: 90));
     final prefs = await SharedPreferences.getInstance();
-    final books = data['books'] as List<dynamic>;
-    await prefs.setString('cache_books_$code', jsonEncode(books));
-
-    final chapters = data['chapters'] as Map<String, dynamic>;
-    final versionInfo = data['version'] as Map<String, dynamic>;
-    final bookNameMap = {
-      for (final b in books) (b['book_number'] as int): b,
-    };
-
-    for (final entry in chapters.entries) {
-      final parts = entry.key.split(':');
-      final bnum = int.parse(parts[0]);
-      final ch = int.parse(parts[1]);
-      final bInfo = bookNameMap[bnum] as Map<String, dynamic>?;
-      final chapterPayload = {
-        'version_code': code,
-        'version_name': versionInfo['name'],
-        'book_number': bnum,
-        'book_name': bInfo?['localized_name'] ?? 'Book $bnum',
-        'canonical_name': bInfo?['canonical_name'] ?? 'Book $bnum',
-        'chapter': ch,
-        'total_chapters': bInfo?['chapter_count'] ?? 1,
-        'verses': entry.value,
-      };
-      await prefs.setString('cache_ch_${code}_${bnum}_$ch', jsonEncode(chapterPayload));
-    }
+    await prefs.setString('offline_bible_bundle_$code', jsonEncode(data));
 
     final downloaded = Set<String>.from(prefs.getStringList('downloaded_versions') ?? []);
     downloaded.add(code);
@@ -234,6 +209,7 @@ class ApiService {
   Future<void> removeDownloadedVersion(String versionCode) async {
     final code = versionCode.toLowerCase();
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('offline_bible_bundle_$code');
     final downloaded = Set<String>.from(prefs.getStringList('downloaded_versions') ?? []);
     downloaded.remove(code);
     await prefs.setStringList('downloaded_versions', downloaded.toList());
@@ -282,11 +258,38 @@ class ApiService {
     return data['books'] as List<dynamic>;
   }
 
-  Future<Map<String, dynamic>> getChapter(String versionCode, int bookNumber, int chapter) =>
-      _getCachedOrFetch(
-        'cache_ch_${versionCode.toLowerCase()}_${bookNumber}_$chapter',
-        () => _get('/api/v1/bible/chapters/$versionCode/$bookNumber/$chapter'),
-      );
+  Future<Map<String, dynamic>> getChapter(String versionCode, int bookNumber, int chapter) async {
+    final code = versionCode.toLowerCase();
+    final prefs = await SharedPreferences.getInstance();
+    final bundleRaw = prefs.getString('offline_bible_bundle_$code');
+    if (bundleRaw != null) {
+      final bundle = jsonDecode(bundleRaw) as Map<String, dynamic>;
+      final chapters = bundle['chapters'] as Map<String, dynamic>;
+      final verses = chapters['$bookNumber:$chapter'];
+      if (verses != null) {
+        final books = bundle['books'] as List<dynamic>;
+        final versionInfo = bundle['version'] as Map<String, dynamic>;
+        final bInfo = books.cast<Map<String, dynamic>>().firstWhere(
+              (b) => b['book_number'] == bookNumber,
+              orElse: () => {'localized_name': 'Book $bookNumber', 'canonical_name': 'Book $bookNumber', 'chapter_count': 1},
+            );
+        return {
+          'version_code': code,
+          'version_name': versionInfo['name'],
+          'book_number': bookNumber,
+          'book_name': bInfo['localized_name'],
+          'canonical_name': bInfo['canonical_name'],
+          'chapter': chapter,
+          'total_chapters': bInfo['chapter_count'],
+          'verses': verses,
+        };
+      }
+    }
+    return _getCachedOrFetch(
+      'cache_ch_${code}_${bookNumber}_$chapter',
+      () => _get('/api/v1/bible/chapters/$versionCode/$bookNumber/$chapter'),
+    );
+  }
 
   Future<Map<String, dynamic>> compareVerse(int bookNumber, int chapter, int verse) =>
       _get('/api/v1/bible/compare/$bookNumber/$chapter/$verse');
