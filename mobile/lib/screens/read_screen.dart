@@ -833,46 +833,46 @@ class _ReadScreenState extends State<ReadScreen> {
                   onPressed: _openVersionPicker,
                 ),
                 const Spacer(),
-                PopupMenuButton<String>(
-                  icon: Icon(
-                    _voiceGender == 'man' ? Icons.face : Icons.face_3,
-                    size: 20,
-                  ),
-                  tooltip: 'Audio Voice (${_voiceGender == 'man' ? 'Man' : 'Woman'})',
-                  onSelected: (g) async {
-                    final wasSpeaking = _isSpeaking;
-                    final idx = _speakingVerseIdx ?? 0;
-                    await _applyVoiceGender(g);
-                    if (mounted) setState(() {});
-                    if (wasSpeaking) {
-                      await _tts.stop();
-                      await _speakVerseAt(idx);
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    CheckedPopupMenuItem(
-                      value: 'man',
-                      checked: _voiceGender == 'man',
-                      child: const Text('Man Voice'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: 'woman',
-                      checked: _voiceGender == 'woman',
-                      child: const Text('Woman Voice'),
-                    ),
-                  ],
-                ),
-                IconButton(
-                  icon: Icon(_isSpeaking ? Icons.stop_circle : Icons.volume_up_outlined, color: _isSpeaking ? Colors.red : null),
-                  tooltip: _isSpeaking ? 'Stop Audio Bible' : 'Listen to Chapter',
-                  onPressed: () {
+                InkWell(
+                  onTap: () {
                     if (_isSpeaking) {
                       _stopAudio();
                     } else {
                       _speakVerseAt(0);
                     }
                   },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: _isSpeaking ? VerityraTheme.gold.withValues(alpha: 0.18) : VerityraTheme.navy.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: _isSpeaking ? VerityraTheme.gold : Colors.transparent,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _isSpeaking ? Icons.graphic_eq_rounded : Icons.headphones_rounded,
+                          size: 18,
+                          color: _isSpeaking ? VerityraTheme.gold : VerityraTheme.navy,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          _isSpeaking ? 'Playing' : 'Listen',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: _isSpeaking ? VerityraTheme.gold : VerityraTheme.navy,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
+                const SizedBox(width: 4),
                 IconButton(icon: const Icon(Icons.search), onPressed: _openSearchSheet),
               ],
             ),
@@ -954,6 +954,68 @@ class _ReadScreenState extends State<ReadScreen> {
                       },
                     ),
         ),
+        if (_isSpeaking)
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: VerityraTheme.navy,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.graphic_eq_rounded, color: VerityraTheme.gold, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Audio Bible • $bookName ${widget.chapter}:${verses.isNotEmpty && (_speakingVerseIdx ?? 0) < verses.length ? verses[_speakingVerseIdx ?? 0]['verse'] : 1}',
+                        style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        _voiceGender == 'man' ? 'Man Voice' : 'Woman Voice',
+                        style: const TextStyle(color: VerityraTheme.gold, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  style: ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: WidgetStateProperty.resolveWith((states) {
+                      return states.contains(WidgetState.selected) ? VerityraTheme.gold : Colors.white.withValues(alpha: 0.12);
+                    }),
+                    foregroundColor: WidgetStateProperty.resolveWith((states) {
+                      return states.contains(WidgetState.selected) ? VerityraTheme.navy : Colors.white;
+                    }),
+                  ),
+                  segments: const [
+                    ButtonSegment(value: 'man', icon: Icon(Icons.man_rounded, size: 16), label: Text('Man', style: TextStyle(fontSize: 11))),
+                    ButtonSegment(value: 'woman', icon: Icon(Icons.woman_rounded, size: 16), label: Text('Woman', style: TextStyle(fontSize: 11))),
+                  ],
+                  selected: {_voiceGender},
+                  onSelectionChanged: (sel) async {
+                    final g = sel.first;
+                    final idx = _speakingVerseIdx ?? 0;
+                    await _applyVoiceGender(g);
+                    if (mounted) setState(() {});
+                    await _tts.stop();
+                    await _speakVerseAt(idx);
+                  },
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  icon: const Icon(Icons.stop_circle_rounded, color: Colors.redAccent),
+                  tooltip: 'Stop Audio',
+                  onPressed: _stopAudio,
+                ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Row(

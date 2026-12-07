@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import '../services/api_service.dart';
 import '../services/prayer_notification_service.dart';
 import '../theme/app_theme.dart';
@@ -28,12 +29,41 @@ class _PrayerMomentScreenState extends State<PrayerMomentScreen> {
   Map<String, dynamic>? _moment;
   bool _loading = true;
   late final DateTime _localNow;
+  final FlutterTts _tts = FlutterTts();
+  bool _isSpeaking = false;
+  String _voiceGender = 'woman';
 
   @override
   void initState() {
     super.initState();
     _localNow = DateTime.now();
+    _tts.setSpeechRate(0.47);
+    _tts.setCompletionHandler(() {
+      if (mounted) setState(() => _isSpeaking = false);
+    });
+    _tts.setErrorHandler((_) {
+      if (mounted) setState(() => _isSpeaking = false);
+    });
     _loadPrayerMoment();
+  }
+
+  @override
+  void dispose() {
+    _tts.stop();
+    super.dispose();
+  }
+
+  Future<void> _togglePrayerAudio() async {
+    if (_isSpeaking) {
+      await _tts.stop();
+      if (mounted) setState(() => _isSpeaking = false);
+      return;
+    }
+    if (_moment == null) return;
+    await _tts.setPitch(_voiceGender == 'man' ? 0.80 : 1.16);
+    final script = '${_moment!['reference']}. ${_moment!['verse_text']}. Prayer: ${_moment!['prayer']}';
+    setState(() => _isSpeaking = true);
+    await _tts.speak(script);
   }
 
   Future<void> _loadPrayerMoment() async {
@@ -111,6 +141,27 @@ class _PrayerMomentScreenState extends State<PrayerMomentScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Prayer & Scripture'),
+        actions: [
+          if (_moment != null)
+            IconButton(
+              icon: Icon(_voiceGender == 'man' ? Icons.man_rounded : Icons.woman_rounded),
+              tooltip: _voiceGender == 'man' ? 'Switch to Woman Voice' : 'Switch to Man Voice',
+              onPressed: () async {
+                setState(() => _voiceGender = _voiceGender == 'man' ? 'woman' : 'man');
+                if (_isSpeaking) {
+                  await _tts.stop();
+                  if (mounted) setState(() => _isSpeaking = false);
+                  await _togglePrayerAudio();
+                }
+              },
+            ),
+          if (_moment != null)
+            IconButton(
+              icon: Icon(_isSpeaking ? Icons.stop_circle_rounded : Icons.headphones_rounded),
+              tooltip: _isSpeaking ? 'Stop Audio' : 'Listen to Prayer',
+              onPressed: _togglePrayerAudio,
+            ),
+        ],
       ),
       body: _loading
           ? const VerityraLoader(message: 'Preparing Prayer & Scripture...')
