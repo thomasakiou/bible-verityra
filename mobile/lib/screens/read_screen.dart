@@ -263,78 +263,118 @@ class _ReadScreenState extends State<ReadScreen> {
   }
 
   void _openVersionPicker() {
+    final filterCtrl = TextEditingController();
+    String query = '';
+    final sortedVersions = List<dynamic>.from(_versions)
+      ..sort((a, b) => (a['name'] as String).toLowerCase().compareTo((b['name'] as String).toLowerCase()));
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.75,
-          builder: (_, ctrl) => Column(
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Select or Download Bible Version', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  controller: ctrl,
-                  itemCount: _versions.length,
-                  itemBuilder: (_, i) {
-                    final v = _versions[i];
-                    final code = v['code'] as String;
-                    final selected = code == widget.activeVersion;
-                    final isDownloaded = _downloadedVersions.contains(code);
-                    final isDownloading = _downloadingCode == code;
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: selected ? VerityraTheme.navy : Colors.grey.shade200,
-                        foregroundColor: selected ? Colors.white : Colors.black87,
-                        child: Text((v['language_code'] as String).toUpperCase(), style: const TextStyle(fontSize: 12)),
-                      ),
-                      title: Text(v['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text('${v['language_name']} • ${v['testament_scope']}${isDownloaded ? ' • Offline Ready' : ''}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isDownloading)
-                            const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                          else
-                            IconButton(
-                              icon: Icon(
-                                isDownloaded ? Icons.offline_pin : Icons.download_for_offline_outlined,
-                                color: isDownloaded ? Colors.green : Colors.grey,
-                              ),
-                              tooltip: isDownloaded ? 'Downloaded for offline' : 'Download for offline',
-                              onPressed: () async {
-                                if (isDownloaded) return;
-                                setModalState(() => _downloadingCode = code);
-                                setState(() => _downloadingCode = code);
-                                try {
-                                  await widget.api.downloadVersionForOffline(code);
-                                  final updated = await widget.api.getDownloadedVersions();
-                                  setModalState(() => _downloadedVersions = updated.toSet());
-                                  if (mounted) setState(() => _downloadedVersions = updated.toSet());
-                                } finally {
-                                  setModalState(() => _downloadingCode = null);
-                                  if (mounted) setState(() => _downloadingCode = null);
-                                }
-                              },
-                            ),
-                          if (selected) const Icon(Icons.check_circle, color: VerityraTheme.gold),
-                        ],
-                      ),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        widget.onVersionChanged(code);
-                      },
-                    );
-                  },
+        builder: (ctx, setModalState) {
+          final filtered = query.isEmpty
+              ? sortedVersions
+              : sortedVersions.where((v) {
+                  final name = (v['name'] ?? '').toString().toLowerCase();
+                  final code = (v['code'] ?? '').toString().toLowerCase();
+                  final lang = (v['language_name'] ?? '').toString().toLowerCase();
+                  return name.contains(query) || code.contains(query) || lang.contains(query);
+                }).toList();
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.8,
+            builder: (_, ctrl) => Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Text('Select or Download Bible Version', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 ),
-              ),
-            ],
-          ),
-        ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  child: TextField(
+                    controller: filterCtrl,
+                    decoration: InputDecoration(
+                      hintText: 'Search version (e.g. NIV, Pidgin, Yoruba, ESV)...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                filterCtrl.clear();
+                                setModalState(() => query = '');
+                              },
+                            )
+                          : null,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      isDense: true,
+                    ),
+                    onChanged: (val) => setModalState(() => query = val.trim().toLowerCase()),
+                  ),
+                ),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(child: Text('No matching Bible versions found.'))
+                      : ListView.builder(
+                          controller: ctrl,
+                          itemCount: filtered.length,
+                          itemBuilder: (_, i) {
+                            final v = filtered[i];
+                            final code = v['code'] as String;
+                            final selected = code == widget.activeVersion;
+                            final isDownloaded = _downloadedVersions.contains(code);
+                            final isDownloading = _downloadingCode == code;
+                            return ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: selected ? VerityraTheme.navy : Colors.grey.shade200,
+                                foregroundColor: selected ? Colors.white : Colors.black87,
+                                child: Text((v['language_code'] as String).toUpperCase(), style: const TextStyle(fontSize: 12)),
+                              ),
+                              title: Text(v['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                              subtitle: Text('${v['language_name']} • ${v['testament_scope']}${isDownloaded ? ' • Offline Ready' : ''}'),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isDownloading)
+                                    const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                                  else
+                                    IconButton(
+                                      icon: Icon(
+                                        isDownloaded ? Icons.offline_pin : Icons.download_for_offline_outlined,
+                                        color: isDownloaded ? Colors.green : Colors.grey,
+                                      ),
+                                      tooltip: isDownloaded ? 'Downloaded for offline' : 'Download for offline',
+                                      onPressed: () async {
+                                        if (isDownloaded) return;
+                                        setModalState(() => _downloadingCode = code);
+                                        setState(() => _downloadingCode = code);
+                                        try {
+                                          await widget.api.downloadVersionForOffline(code);
+                                          final updated = await widget.api.getDownloadedVersions();
+                                          setModalState(() => _downloadedVersions = updated.toSet());
+                                          if (mounted) setState(() => _downloadedVersions = updated.toSet());
+                                        } finally {
+                                          setModalState(() => _downloadingCode = null);
+                                          if (mounted) setState(() => _downloadingCode = null);
+                                        }
+                                      },
+                                    ),
+                                  if (selected) const Icon(Icons.check_circle, color: VerityraTheme.gold),
+                                ],
+                              ),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                widget.onVersionChanged(code);
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
