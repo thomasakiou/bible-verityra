@@ -163,6 +163,34 @@ TOPICAL_GUIDES = [
 
 
 def _call_external_llm(system_prompt: str, user_prompt: str) -> str | None:
+    groq_key = os.getenv("GROQ_API_KEY", "")
+    if groq_key:
+        try:
+            payload = {
+                "model": os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0.4,
+                "max_tokens": 600,
+            }
+            req = urllib.request.Request(
+                "https://api.groq.com/openai/v1/chat/completions",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {groq_key}",
+                    "User-Agent": "VerityraBible/1.0",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return data["choices"][0]["message"]["content"]
+        except (urllib.error.URLError, KeyError, IndexError, TimeoutError):
+            pass
+
     gemini_key = os.getenv("GEMINI_API_KEY", "")
     if gemini_key:
         try:
